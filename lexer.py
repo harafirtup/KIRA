@@ -51,7 +51,7 @@ class Lexer:
             elif self.current_char in ['<', '>', '=', '!']:
                 self.scan_operator()
             else:
-                self.errors.append(LexicalError(self.line, self.col, f"Unexpected character: {self.current_char}"))
+                self.errors.append(LexicalError(self.line, self.col, f"invalid character: '{self.current_char}'"))
                 self.advance()
         return self.tokens, self.errors
 
@@ -84,7 +84,7 @@ class Lexer:
             while self.current_char != None and (self.current_char.isalnum() or self.current_char == '_'):
                 number += self.current_char
                 self.advance()
-            self.errors.append(LexicalError(start_line, start_col, f"Invalid number format '{number}'"))
+            self.errors.append(LexicalError(start_line, start_col, f"malformed token '{number}'"))
             return
 
         self.tokens.append(Token(INTEGER, number, start_line, start_col))
@@ -99,7 +99,13 @@ class Lexer:
             op += self.current_char
             self.advance()
         if op == '!':
-            self.errors.append(LexicalError(start_line, start_col, f"Invalid operator '{op}'"))
+            self.errors.append(LexicalError(start_line, start_col, f"invalid operator '{op}'"))
             return
         token_type = ASSIGN if op == '=' else REL_OP
         self.tokens.append(Token(token_type, op, start_line, start_col))
+
+    def count_tokens(self):
+        counts = {}
+        for t in self.tokens:
+            counts[t.type] = counts.get(t.type, 0) + 1
+        return len(self.tokens), counts
