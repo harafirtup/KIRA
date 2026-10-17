@@ -46,6 +46,6 @@ def main():
         print(f"{len(errors)} lexical error(s). Parsing skipped.")
         return
 
-    # TODO (group): call the parser here and print the AST
+    #parser and AST
 
 main()
