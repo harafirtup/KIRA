@@ -1,5 +1,8 @@
 import sys
 from lexer import Lexer
+from parser_stmt import parse_program
+from kira_common import KiraSyntaxError
+from ast_print import render
 
 #token types in the output
 TYPE_ORDER = ["KEYWORD", "IDENTIFIER", "INTEGER", "ARITH_OP", "REL_OP", "ASSIGN",
@@ -46,6 +49,16 @@ def main():
         print(f"{len(errors)} lexical error(s). Parsing skipped.")
         return
 
-    #parser and AST
+    # 4. Parser + AST
+    print()
+    print("== AST ==")
+    sys.setrecursionlimit(20000)
+    try:
+        tree = parse_program(tokens)
+        print("\n".join(render(tree)))
+    except KiraSyntaxError as e:
+        print(e)
+    except RecursionError:
+        print("SyntaxError at end of input: program is nested too deeply")
 
 main()
