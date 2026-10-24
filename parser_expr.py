@@ -1,37 +1,98 @@
-from kira_common import Node, KiraSyntaxError
+from dataclasses import dataclass
+from typing import List, Tuple, Any
+
+# AST Node Definitions (Immutable)
+@dataclass(frozen=True)
+class ASTNode:
+    def display(self) -> str:
+        raise NotImplementedError
+
+@dataclass(frozen=True)
+class IntNode(ASTNode):
+    value: int
+    def display(self) -> str:
+        return f"Int {self.value}"
+
+@dataclass(frozen=True)
+class IdNode(ASTNode):
+    name: str
+    def display(self) -> str:
+        return f"Id {self.name}"
+
+@dataclass(frozen=True)
+class BinOpNode(ASTNode):
+    op: str
+    left: ASTNode
+    right: ASTNode
+    def display(self) -> str:
+        return f"BinOp {self.op}"
+
+@dataclass(frozen=True)
+class RelOpNode(ASTNode):
+    op: str
+    left: ASTNode
+    right: ASTNode
+    def display(self) -> str:
+        return f"RelOp {self.op}"
 
 
-def parse_expr(tokens, pos):
-    left, pos = parse_term(tokens, pos)
-    return _tail(tokens, pos, left, ("+", "-"), parse_term)
+# Functional Expression Parser Functions
+def parse_factor(tokens: List[Any]) -> Tuple[ASTNode, List[Any]]:
+    if not tokens:
+        raise SyntaxError("SyntaxError at end of input: expected expression or factor")
+
+    token = tokens[0]
+
+    if token.type == 'INTEGER':
+        return IntNode(int(token.lexeme)), tokens[1:]
+
+    elif token.type == 'IDENTIFIER':
+        return IdNode(token.lexeme), tokens[1:]
+
+    elif token.type == 'LPAREN':
+        remaining = tokens[1:]
+        expr, remaining = parse_expr(remaining)
+
+        if not remaining or remaining[0].type != 'RPAREN':
+            err_token = remaining[0] if remaining else token
+            raise SyntaxError(f"SyntaxError at line {err_token.line}, col {err_token.col}: expected ')'")
+
+        return expr, remaining[1:]
+
+    else:
+        raise SyntaxError(f"SyntaxError at line {token.line}, col {token.col}: unexpected token '{token.lexeme}'")
 
 
-def parse_term(tokens, pos):
-    left, pos = parse_factor(tokens, pos)
-    return _tail(tokens, pos, left, ("*", "/", "%"), parse_factor)
+def parse_term(tokens: List[Any]) -> Tuple[ASTNode, List[Any]]:
+    left, remaining = parse_factor(tokens)
+
+    while remaining and remaining[0].type == 'ARITH OP' and remaining[0].lexeme in ('*', '/', '%'):
+        op_token = remaining[0]
+        right, remaining = parse_factor(remaining[1:])
+        left = BinOpNode(op_token.lexeme, left, right)
+
+    return left, remaining
 
 
-def _tail(tokens, pos, left, ops, sub):
-    t = tokens[pos] if pos < len(tokens) else None
-    if t is not None and t.type == "ARITH_OP" and t.lexeme in ops:
-        right, pos = sub(tokens, pos + 1)
-        return _tail(tokens, pos, Node(f"BinOp {t.lexeme}", (left, right)), ops, sub)
-    return left, pos
+def parse_expr(tokens: List[Any]) -> Tuple[ASTNode, List[Any]]:
+    left, remaining = parse_term(tokens)
+
+    while remaining and remaining[0].type == 'ARITH OP' and remaining[0].lexeme in ('+', '-'):
+        op_token = remaining[0]
+        right, remaining = parse_term(remaining[1:])
+        left = BinOpNode(op_token.lexeme, left, right)
+
+    return left, remaining
 
 
-def parse_factor(tokens, pos):
-    t = tokens[pos] if pos < len(tokens) else None
-    if t is None:
-        raise KiraSyntaxError("expected an expression")
-    if t.type == "IDENTIFIER":
-        return Node(f"Id {t.lexeme}"), pos + 1
-    if t.type == "INTEGER":
-        return Node(f"Int {t.lexeme}"), pos + 1
-    if t.type == "LPAREN":
-        e, pos = parse_expr(tokens, pos + 1)
-        t2 = tokens[pos] if pos < len(tokens) else None
-        if t2 is None or t2.type != "RPAREN":
-            raise (KiraSyntaxError("expected ')'") if t2 is None else
-                   KiraSyntaxError(f"expected ')' before {t2.lexeme!r}", t2.line, t2.col))
-        return e, pos + 1
-    raise KiraSyntaxError(f"expected an expression before {t.lexeme!r}", t.line, t.col)
+def parse_cond(tokens: List[Any]) -> Tuple[ASTNode, List[Any]]:
+    left, remaining = parse_expr(tokens)
+
+    if not remaining or remaining[0].type != 'REL OP':
+        err_token = remaining[0] if remaining else tokens[-1]
+        raise SyntaxError(f"SyntaxError at line {err_token.line}, col {err_token.col}: expected relational operator")
+
+    op_token = remaining[0]
+    right, remaining = parse_expr(remaining[1:])
+
+    return RelOpNode(op_token.lexeme, left, right), remaining
