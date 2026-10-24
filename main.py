@@ -2,7 +2,7 @@ import sys
 from lexer import Lexer
 from parser_stmt import parse_program
 from kira_common import KiraSyntaxError
-from ast_print import render
+from ast_print import print_ast
 
 #token types in the output
 TYPE_ORDER = ["KEYWORD", "IDENTIFIER", "INTEGER", "ARITH_OP", "REL_OP", "ASSIGN",
@@ -55,7 +55,7 @@ def main():
     sys.setrecursionlimit(20000)
     try:
         tree = parse_program(tokens)
-        print("\n".join(render(tree)))
+        print_ast(tree)
     except KiraSyntaxError as e:
         print(e)
     except RecursionError:

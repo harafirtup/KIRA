@@ -1,14 +1,13 @@
-"""P2: statement / block part of the KIRA recursive-descent parser.
+"""Najihah: statement / block part of the KIRA recursive-descent parser.
 
-Built the way Topic 3 teaches:
   * the grammar is transformed first (left recursion removed, left factoring applied)
   * one procedure per nonterminal, including the new primed ones
   * lookahead decides the production; an epsilon-branch is taken only when the
     lookahead is in FOLLOW(that nonterminal); otherwise it is a syntax error
   * accept only when the start procedure finishes AND the input is exhausted ($)
 
-Functional style (brief, "Functional" row): every procedure is  (tokens, pos) -> (Node(s), new_pos).
-tokens is an immutable tuple, Node is an immutable NamedTuple, there are no globals that change
+Functional style (brief, "Functional" row): every procedure is  (tokens, pos) -> (node(s), new_pos).
+tokens is an immutable tuple, nodes are immutable dataclasses, there are no globals that change
 and no loops: repetition is recursion.
 
 Transformed grammar (P2 part)
@@ -35,8 +34,45 @@ FIRST / FOLLOW used below
   FOLLOW(stmt_list') = { } }
   FOLLOW(if_tail)    = { let, id, if, while, print, }, $ }
 """
-from kira_common import Node, KiraSyntaxError
-from parser_expr import parse_expr          # P3 owns this: (tokens, pos) -> (Node, pos)
+import re
+from dataclasses import dataclass
+from typing import Tuple
+from kira_common import KiraSyntaxError
+from parser_expr import ASTNode, RelOpNode, parse_expr   # P3's expression parser + node classes
+
+
+# ---------- statement node (same base class as P3's expression nodes) --------
+@dataclass(frozen=True)
+class StmtNode(ASTNode):
+    """Program, Let x, Assign x, Print, If, While, Then, Else, Body.
+    print_ast() already prints any ASTNode that has .children."""
+    label: str
+    children: Tuple[ASTNode, ...] = ()
+
+    def display(self) -> str:
+        return self.label
+
+
+# ---------- adapter to P3's parse_expr (list in, (node, remaining list) out) --
+def parse_expr_at(tokens, pos):
+    """Call P3's parse_expr at position pos; return (node, new_pos).
+    P3's SyntaxError messages are converted to KiraSyntaxError."""
+    try:
+        node, remaining = parse_expr(list(tokens[pos:]))
+    except SyntaxError as err:
+        raise to_kira_error(str(err))
+    return node, len(tokens) - len(remaining)
+
+
+def to_kira_error(msg):
+    at_line = re.match(r"SyntaxError at line (\d+), col (\d+): (.*)", msg)
+    if at_line:
+        return KiraSyntaxError(at_line.group(3), int(at_line.group(1)), int(at_line.group(2)))
+    at_end = re.match(r"SyntaxError at end of input: (.*)", msg)
+    if at_end:
+        return KiraSyntaxError(at_end.group(1))
+    return KiraSyntaxError(msg)
+
 
 # ---------- FIRST / FOLLOW sets (constants, never modified) ------------------
 FIRST_STMT = frozenset({"id", "if", "while", "print"})
@@ -86,7 +122,7 @@ def parse_program(tokens):
     items, pos = parse_item_list(tokens, 0)
     if pos != len(tokens):                      # input must be exhausted ($)
         raise fail(tokens, pos, "a statement")
-    return Node("Program", items)
+    return StmtNode("Program", items)
 
 
 def parse_item_list(tokens, pos):
@@ -132,9 +168,9 @@ def parse_decl(tokens, pos):
     name_tok = peek(tokens, pos)
     pos = match(tokens, pos, "id", "an identifier")
     pos = match(tokens, pos, "=")
-    expr, pos = parse_expr(tokens, pos)
+    expr, pos = parse_expr_at(tokens, pos)
     pos = match(tokens, pos, ";")
-    return Node(f"Let {name_tok.lexeme}", (expr,)), pos
+    return StmtNode(f"Let {name_tok.lexeme}", (expr,)), pos
 
 
 def parse_stmt(tokens, pos):
@@ -160,30 +196,30 @@ def parse_assign(tokens, pos):
     name_tok = peek(tokens, pos)
     pos = match(tokens, pos, "id", "an identifier")
     pos = match(tokens, pos, "=")
-    expr, pos = parse_expr(tokens, pos)
+    expr, pos = parse_expr_at(tokens, pos)
     pos = match(tokens, pos, ";")
-    return Node(f"Assign {name_tok.lexeme}", (expr,)), pos
+    return StmtNode(f"Assign {name_tok.lexeme}", (expr,)), pos
 
 
 def parse_print(tokens, pos):
     """print_stmt -> 'print' '(' expr ')' ';'"""
     pos = match(tokens, pos, "print")
     pos = match(tokens, pos, "(")
-    expr, pos = parse_expr(tokens, pos)
+    expr, pos = parse_expr_at(tokens, pos)
     pos = match(tokens, pos, ")")
     pos = match(tokens, pos, ";")
-    return Node("Print", (expr,)), pos
+    return StmtNode("Print", (expr,)), pos
 
 
 # ---------- cond ------------------------------------------------------------
 def parse_cond(tokens, pos):
     """cond -> expr relop expr"""
-    left, pos = parse_expr(tokens, pos)
+    left, pos = parse_expr_at(tokens, pos)
     tok = peek(tokens, pos)
     if tok is None or tok.type != "REL_OP":
         raise fail(tokens, pos, "a relational operator (==, !=, <, >, <=, >=)")
-    right, pos = parse_expr(tokens, pos + 1)
-    return Node(f"RelOp {tok.lexeme}", (left, right)), pos
+    right, pos = parse_expr_at(tokens, pos + 1)
+    return RelOpNode(tok.lexeme, left, right), pos
 
 
 def parse_paren_cond(tokens, pos):
@@ -200,7 +236,7 @@ def parse_while(tokens, pos):
     pos = match(tokens, pos, "while")
     cond, pos = parse_paren_cond(tokens, pos)
     body, pos = parse_block(tokens, pos, "Body")
-    return Node("While", (cond, body)), pos
+    return StmtNode("While", (cond, body)), pos
 
 
 def parse_if(tokens, pos):
@@ -209,7 +245,7 @@ def parse_if(tokens, pos):
     cond, pos = parse_paren_cond(tokens, pos)
     then_block, pos = parse_block(tokens, pos, "Then")
     tail, pos = parse_if_tail(tokens, pos)
-    return Node("If", (cond, then_block) + tail), pos
+    return StmtNode("If", (cond, then_block) + tail), pos
 
 
 def parse_if_tail(tokens, pos):
@@ -225,11 +261,11 @@ def parse_if_tail(tokens, pos):
 
 # ---------- block / stmt_list -----------------------------------------------
 def parse_block(tokens, pos, label):
-    """block -> '{' stmt_list '}'   -> Node(label, statements)"""
+    """block -> '{' stmt_list '}'   -> StmtNode(label, statements)"""
     pos = match(tokens, pos, "{")
     stmts, pos = parse_stmt_list(tokens, pos)
     pos = match(tokens, pos, "}")
-    return Node(label, stmts), pos
+    return StmtNode(label, stmts), pos
 
 
 def parse_stmt_list(tokens, pos):
