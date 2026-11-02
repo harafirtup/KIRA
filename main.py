@@ -2,7 +2,7 @@ import sys
 from lexer import Lexer
 from parser_stmt import parse_program
 from kira_common import KiraSyntaxError
-from ast_print import print_ast
+from ast_print import print_ast, save_ast_to_dot
 
 #token types in the output
 TYPE_ORDER = ["KEYWORD", "IDENTIFIER", "INTEGER", "ARITH_OP", "REL_OP", "ASSIGN",
@@ -57,6 +57,7 @@ def main(): # Main function to handle command-line arguments, read the input fil
     try:
         tree = parse_program(tokens)
         print_ast(tree)
+        save_ast_to_dot(tree,"output_ast.dot")
     except KiraSyntaxError as e:
         print(e)
     except RecursionError:
