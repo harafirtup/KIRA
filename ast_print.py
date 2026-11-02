@@ -1,3 +1,4 @@
+
 # ast_print.py
 
 def clean_name(name):
@@ -5,153 +6,135 @@ def clean_name(name):
         return name[:-4]
     return name
 
+
+# ---------- GET NODE LABEL -----------------------------------------
+
+def get_node_label(node):
+
+    # Statement nodes from parser_stmt.py
+    if hasattr(node, "label") and hasattr(node, "children"):
+        return node.label
+
+    # Expression nodes from parser_expr.py
+    node_type = clean_name(type(node).__name__)
+
+    if hasattr(node, "value"):
+        return f"{node_type} {node.value}"
+
+    if hasattr(node, "name"):
+        return f"{node_type} {node.name}"
+
+    if hasattr(node, "op"):
+        return f"{node_type} {node.op}"
+
+    return node_type
+
+
+# ---------- GET CHILDREN -------------------------------------------
+
+def get_children(node):
+
+    # StmtNode: Program, If, Else, Print, etc.
+    if hasattr(node, "children"):
+        return node.children
+
+    # Expression nodes: BinOp and RelOp
+    if hasattr(node, "left") and hasattr(node, "right"):
+        return (node.left, node.right)
+
+    # Leaf nodes: IntNode and IdNode
+    return ()
+
+
+# ---------- PRINT AST ----------------------------------------------
+
 def print_ast(node, indent=0):
+
     if node is None:
         return
 
+    # Handle multiple root statements
     if isinstance(node, (list, tuple)):
         if indent == 0:
             print("Program")
-            for item in node:
-                print_ast(item, indent + 2)
-        else:
-            for item in node:
-                print_ast(item, indent)
-        return
-    
-    node_type = type(node).__name__
 
-    if node_type == "StmtNode" and indent == 0:
-        print("Program")
-        for attr in dir(node):
-            if not attr.startswith('_'):
-                val = getattr(node, attr)
-                if callable(val):
-                    continue
-                if isinstance(val, (list, tuple)):
-                    for item in val:
-                        if hasattr(item, '__class__') and not isinstance(item, (int, str, float, bool, tuple, dict, type(None))):
-                            print_ast(item, indent + 2)
-                elif val is not None and not isinstance(val, (int, str, float, bool, tuple, dict, type(None))):
-                    if hasattr(val, '__class__'):
-                        print_ast(val, indent + 2)
+        for item in node:
+            print_ast(item, indent + 2)
+
         return
 
-    if node_type == "StmtNode":
-        for attr in dir(node):
-            if not attr.startswith('_'):
-                val = getattr(node, attr)
-                if callable(val):
-                    continue
-                if isinstance(val, (list, tuple)):
-                    for item in val:
-                        if hasattr(item,'__class__') and not isinstance (item, (int, str, float, bool, tuple, dict, type(None))):
-                            print_ast(item, indent)
-                elif val is not None and not isinstance(val, (int, str, float, bool, tuple, dict, type(None))):
-                    if hasattr(val,'__class__'):
-                        print_ast(val, indent)
-        return
+    label = get_node_label(node)
 
-    display_name = clean_name(node_type)
-    details = ""
-    if hasattr(node, 'value') and node.value is not None:
-        details = f" {node.value}"
-    elif hasattr(node, 'op') and node.op is not None:
-        details = f" {node.op}"
-    elif hasattr(node, 'name') and node.name is not None:
-        details = f" {node.name}"
+    print(" " * indent + label)
 
-    print(" " * indent + f"{display_name}{details}")
-
-    for attr in dir(node):
-        if not attr.startswith('_'):
-            val = getattr(node, attr)
-            if callable(val):
-                continue
-            if isinstance(val, (list, tuple)):
-                for item in val:
-                    if hasattr(item, '__class__') and not isinstance(item, (int, str, float, bool, tuple, dict, type(None))):
-                        print_ast(item, indent + 2)
-            elif val is not None and not isinstance(val, (int, str, float, bool, tuple, dict, type(None))):
-                if hasattr(val, '__class__'):
-                    print_ast(val, indent + 2)
+    # Print all children recursively
+    for child in get_children(node):
+        print_ast(child, indent + 2)
 
 
-# GRAPHVIZ
+# ---------- GRAPHVIZ -----------------------------------------------
+
 def save_ast_to_dot(node, filename="output_ast.dot"):
-    lines = ["digraph AST {", " node [shape=box, fontname=\"Arial\"];"]
+
+    lines = [
+        "digraph AST {",
+        '    node [shape=box, fontname="Arial"];'
+    ]
+
     counter = [0]
 
-    def get_node_label(n):
-        name = type(n).__name__
-        if name == "StmtNode":
-            name = "Program"
-        else:
-            name = clean_name(name)
-
-        if hasattr(n, 'value') and n.value is not None:
-            return f"{name}\\n{n.value}"
-        if hasattr(n, 'op') and n.op is not None:
-            return f"{name}\\n{n.op}"
-        if hasattr(n, 'name') and n.name is not None:
-            return f"{name}\\n{n.name}"
-        return name
-
     def traverse(n):
+
         if n is None:
             return None
+
         curr_id = counter[0]
         counter[0] += 1
 
         label = get_node_label(n)
-        lines.append(f' node{curr_id} [label="{label}"];')
 
-        for attr in dir(n):
-            if not attr.startswith('_'):
-                val = getattr(n, attr)
-                if callable(val):
-                    continue
-                if isinstance(val, (list, tuple)):
-                    for item in val:
-                        if hasattr(item, '__class__') and not isinstance(item, (int, str, float, bool, tuple, dict, type(None))):
-                            child_id = traverse(item)
-                            if child_id is not None:
-                                lines.append(f' node{curr_id} -> node{child_id};')
-                elif val is not None and not isinstance(val, (int, str, float, bool, tuple, dict, type(None))):
-                    if hasattr(val, '__class__'):
-                        child_id = traverse(val)
-                        if child_id is not None:
-                            lines.append(f' node{curr_id} -> node{child_id};')
+        # Escape special characters for Graphviz
+        label = label.replace("\\", "\\\\")
+        label = label.replace('"', '\\"')
+        label = label.replace("\n", "\\n")
+
+        lines.append(
+            f'    node{curr_id} [label="{label}"];'
+        )
+
+        # Connect parent to children
+        for child in get_children(n):
+
+            child_id = traverse(child)
+
+            if child_id is not None:
+                lines.append(
+                    f'    node{curr_id} -> node{child_id};'
+                )
 
         return curr_id
 
-    root_id = counter[0]
-    counter[0] +=1
-    lines.append(f' node{root_id}[label="Program]')
+    # parse_program already returns a Program node
+    if isinstance(node, (list, tuple)):
 
-    statements=[]
-    if isinstance(node, (list,tuple)):
-        statements = node
-    else:
-        for attr in dir(node):
-            if not attr.startswith(''):
-                val = getattr(node, attr)
-                if isinstance(val, (list, tuple)) and len(val)>0:
-                    if any(hasattr(item,'__class__') for item in val):
-                        statements = val
-                        break
+        root_id = counter[0]
+        counter[0] += 1
 
+        lines.append(
+            f'    node{root_id} [label="Program"];'
+        )
 
-    if not statements:
-        child_id = traverse(node)
-        if child_id is not None and child_id != root_id:
-            lines.append(f' node{root_id} -> node{child_id};')
-    else:
-        for item in statements:
+        for item in node:
             child_id = traverse(item)
+
             if child_id is not None:
-                lines.append(f' node{root_id} -> node{child_id};')
-    
+                lines.append(
+                    f'    node{root_id} -> node{child_id};'
+                )
+
+    else:
+        traverse(node)
+
     lines.append("}")
 
     with open(filename, "w", encoding="utf-8") as f:
