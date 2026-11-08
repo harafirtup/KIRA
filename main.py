@@ -3,6 +3,7 @@ from lexer import Lexer
 from parser_stmt import parse_program
 from kira_common import KiraSyntaxError
 from ast_print import print_ast, save_ast_to_dot
+from error_handling import bad_encoding_message, bad_integer_message, unexpected_message
 
 #token types in the output
 TYPE_ORDER = ["KEYWORD", "IDENTIFIER", "INTEGER", "ARITH_OP", "REL_OP", "ASSIGN",
@@ -19,6 +20,9 @@ def main(): # Main function to handle command-line arguments, read the input fil
             text = f.read()
     except OSError:
         print(f"Cannot open file: {path}")
+        return
+    except UnicodeDecodeError:
+        print(bad_encoding_message(path))
         return
 
     lexer = Lexer(text)
@@ -60,7 +64,11 @@ def main(): # Main function to handle command-line arguments, read the input fil
         save_ast_to_dot(tree,"output_ast.dot")
     except KiraSyntaxError as e:
         print(e)
+    except ValueError:
+        print(bad_integer_message(path))
     except RecursionError:
         print("SyntaxError at end of input: program is nested too deeply")
+    except Exception as err:
+        print(unexpected_message(err))
 
 main()
